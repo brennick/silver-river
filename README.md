@@ -92,7 +92,7 @@ First `galaxy` works out what the sky looks like in every direction, which takes
 
 **Starlight.** The light comes from a 3D model of the galaxy: a disc with four spiral arms, a central bar, and a thin layer of dust. For each direction the code adds up the starlight along the line of sight and dims it by the dust in between. Dust blocks blue light more than red, which is why the light turns orange at the edges of dark clouds.
 
-**Dark clouds.** The nearby dust clouds are drawn from DUST_N soft ellipses. The code bends them and adds turbulence from a degree across down to a single pixel, so they break up into threads and wisps.
+**Dark clouds.** The nearby dust clouds are drawn from 120,000 soft ellipses. The code bends them and adds turbulence from a degree across down to a single pixel, so they break up into threads and wisps.
 
 **Stars.** The 8,920 stars you can see without a telescope come from a list, so the constellations are right. The other 2.9 million are placed at random, but with the real number, brightness, colour and distance for each part of the sky. Stars too faint to draw one by one make up the grain in the Milky Way's glow.
 
