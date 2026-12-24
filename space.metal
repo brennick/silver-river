@@ -64,6 +64,10 @@ vertex LO line_v(uint i [[vertex_id]], uint k [[instance_id]], const device Star
   o.pos = float4((q / float2(u.dims.xy) * 2 - 1) * float2(1, -1), 0, 1); o.t = float2(i & 1 ? L : 0, i & 2 ? hw : -hw); o.len = L; o.alpha = w; return o; }
 fragment float4 line_f(LO v [[stage_in]], constant U& u [[buffer(1)]]) { float gap = u.dims.x / 4096.0 * 26, a = smoothstep(gap, gap * 1.8, min(v.t.x, v.len - v.t.x)), w = u.dims.x / 4096.0 * 1.4; return float4(float3(0.62, 0.78, 1.0) * v.alpha * u.look.w * a * exp(-v.t.y * v.t.y / (w * w)) / u.lens.z, 0); }
 
+// Halos come only from stars inside the frame, so one would flash on as a bright star crossed the edge. Let it grow as the star moves in.
+kernel void halo_source(texture2d<float> I [[texture(0)]], texture2d<float, access::write> O [[texture(1)]], uint2 g [[thread_position_in_grid]]) {
+  float2 px = 1.0 / float2(I.get_width(), I.get_height()), uv = (float2(g) + 0.5) / float2(O.get_width(), O.get_height()); float3 c = 0; for (int k = 0; k < 4; k++) c += I.sample(lin, uv + (float2(k & 1, k >> 1) - 0.5) * px).rgb * 0.25;
+  float2 e = min(uv, 1 - uv) * float2(1, px.x / px.y) / 0.09; O.write(float4(c * smoothstep(0.0, 1.0, e.x) * smoothstep(0.0, 1.0, e.y), 1), g); }
 kernel void downsample(texture2d<float> I [[texture(0)]], texture2d<float, access::write> O [[texture(1)]], uint2 g [[thread_position_in_grid]]) {
   float2 px = 1.0 / float2(I.get_width(), I.get_height()), uv = (float2(g) + 0.5) / float2(O.get_width(), O.get_height()); float3 c = I.sample(lin, uv).rgb * 0.25;
   for (int k = 0; k < 4; k++) { float2 o = float2(k & 1, k >> 1) * 2 - 1; c += I.sample(lin, uv + o * px).rgb * 0.125; c += I.sample(lin, uv + (k < 2 ? float2(k * 4 - 2, 0) : float2(0, k * 4 - 10)) * px).rgb * 0.0625; }

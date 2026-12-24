@@ -8,7 +8,7 @@
 !/video/*.mov
 *.mov.sb-*
 silver-river-still-5k.png
-render.log
+*.log
 # your own wallpaper settings, saved by install.py
 /backup/
 .DS_Store

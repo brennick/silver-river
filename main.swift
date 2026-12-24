@@ -62,7 +62,7 @@ func camera(_ ph: Double) -> (U, [Float]) { let l = longitude(ph); var (b, fov, 
   let vis = centres.map { c -> Float in let a = acos(max(-1, min(1, simd_dot(c, F)))) / rad, x = max(0, min(1, (D("reach", 24) - a) / 9)); return Float(x * x * (3 - 2 * x)) }; return (u, vis) }
 
 // ---- one frame
-let pS = pipe("render_sky"), pD = pipe("downsample"), pU = pipe("upsample"), pG = pipe("grade"), pY = pipe("to_yuv")
+let pS = pipe("render_sky"), pH = pipe("halo_source"), pD = pipe("downsample"), pU = pipe("upsample"), pG = pipe("grade"), pY = pipe("to_yuv")
 func draw(_ v: String, _ f: String, _ F: MTLPixelFormat) -> MTLRenderPipelineState { let d = MTLRenderPipelineDescriptor(); d.vertexFunction = lib.makeFunction(name: v)!; d.fragmentFunction = lib.makeFunction(name: f)!; let c = d.colorAttachments[0]!; c.pixelFormat = F; c.isBlendingEnabled = true; c.sourceRGBBlendFactor = .one; c.destinationRGBBlendFactor = .one; c.sourceAlphaBlendFactor = .zero; c.destinationAlphaBlendFactor = .one; return try! dev.makeRenderPipelineState(descriptor: d) }
 let pStar = draw("star_v", "star_f", .rgba16Float), pLine = draw("line_v", "line_f", .rgba16Float)
 let NB = 7, hdr = tex(W, H, .rgba16Float), starT = tex(W, H, .rgba16Float, target: true), ldr = tex(W, H, .rgba16Float); var dn: [MTLTexture] = [], up: [MTLTexture] = []; do { var w = W, h = H; for _ in 0..<NB { w = max(1, w / 2); h = max(1, h / 2); dn.append(tex(w, h, .rgba16Float)); up.append(tex(w, h, .rgba16Float)) } }
@@ -70,7 +70,7 @@ func frame(_ cb: MTLCommandBuffer, _ ph: Double) { var (u, vis) = camera(ph); ru
   let rp = MTLRenderPassDescriptor(); rp.colorAttachments[0].texture = starT; rp.colorAttachments[0].loadAction = .clear; rp.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0); rp.colorAttachments[0].storeAction = .store; let e = cb.makeRenderCommandEncoder(descriptor: rp)!
   e.setVertexBuffer(starB, offset: 0, index: 0); e.setVertexBytes(&u, length: MemoryLayout<U>.stride, index: 1); e.setFragmentBytes(&u, length: MemoryLayout<U>.stride, index: 1); if D("stars", 1) > 0 { e.setRenderPipelineState(pStar); e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: starN) }
   if D("lines", 0) > 0, let lb = lineB { e.setRenderPipelineState(pLine); e.setVertexBuffer(lb, offset: 0, index: 2); e.setVertexBytes(&vis, length: vis.count * 4, index: 3); e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: lines.count) }; e.endEncoding()
-  var src = starT; for i in 0..<NB { run(cb, pD, [src, dn[i]], dn[i].width, dn[i].height); src = dn[i] }; var lo = dn[NB - 1]; for i in stride(from: NB - 2, through: 0, by: -1) { run(cb, pU, [lo, dn[i], up[i]], up[i].width, up[i].height); lo = up[i] }; run(cb, pG, [hdr, lo, ldr, starT], W, H, u) }
+  var src = starT; for i in 0..<NB { run(cb, i == 0 ? pH : pD, [src, dn[i]], dn[i].width, dn[i].height); src = dn[i] }; var lo = dn[NB - 1]; for i in stride(from: NB - 2, through: 0, by: -1) { run(cb, pU, [lo, dn[i], up[i]], up[i].width, up[i].height); lo = up[i] }; run(cb, pG, [hdr, lo, ldr, starT], W, H, u) }
 
 if let out = args["--png"] { for (k, ps) in (args["--phases"] ?? "0").split(separator: ",").enumerated() {
   let ph = ps.hasPrefix("l") ? phase(ofLongitude: Double(ps.dropFirst())!) : Double(ps)!, cb = q.makeCommandBuffer()!; frame(cb, ph); let bpr = W * 8, buf = dev.makeBuffer(length: bpr * H, options: .storageModeShared)!, b = cb.makeBlitCommandEncoder()!
