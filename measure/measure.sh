@@ -3,6 +3,7 @@
 # It downloads about 6.5 GB of surveys into data/ and needs about 13 GB of space. Run it from the project folder: ./measure/measure.sh
 set -e
 cd "$(dirname "$0")/.."; mkdir -p build measured
+xcrun swiftc --version >/dev/null 2>&1 || export DEVELOPER_DIR=/Library/Developer/CommandLineTools   # if Xcode is installed but not set up yet, use the Command Line Tools
 clang++ -O3 -ffast-math -fno-finite-math-only -std=c++17 -fblocks measure/prep.cpp -lz -o build/prep
 clang++ -O3 -ffast-math -fno-finite-math-only -std=c++17 -fblocks measure/shapes.cpp -o build/shapes
 swiftc -O -swift-version 5 -suppress-warnings measure/light.swift -o build/light
