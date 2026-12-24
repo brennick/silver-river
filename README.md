@@ -1,6 +1,6 @@
 # Silver River
 
-An animated wallpaper for macOS that takes you once around the Milky Way. Everything in it is real: the stars, their colours, the dust and the nebulae all come from sky surveys. It moves on the lock screen, settles to a still on the desktop, and loops without a visible seam.
+An animated wallpaper for macOS that takes you once around the Milky Way. It's built from real sky surveys: the stars, their colours, the dust and the nebulae are where they are in the sky. It moves on the lock screen, settles to a still on the desktop, and loops without a visible seam.
 
 "Silver River" is the old Chinese name for the Milky Way.
 
@@ -45,7 +45,7 @@ All are 10-bit HEVC in Display P3.
 
 ## Generate the full version
 
-You need an Apple silicon Mac, the Xcode Command Line Tools (`xcode-select --install`), and about FREE_GB GB of free space.
+You need an Apple silicon Mac, the Xcode Command Line Tools (`xcode-select --install`), and about 13 GB of free space.
 
 ```bash
 ./build.sh
@@ -105,7 +105,7 @@ Tested only on macOS 27.0 with Apple silicon.
 
 **Repairs to the data.** The map draws stars without a measured colour as white, which turns the dustiest lanes grey, so the colour of the sky around them is carried in. The faintest stars are also toned down, because at this size they look like film grain. The southern hydrogen survey has streaks from bright stars. Those spots are replaced from a second, star-free map, and the leftovers around the 45 brightest southern stars are cleaned up.
 
-**No flicker.** The faintest stars are narrower than a pixel, so they blinked on and off as they moved. Drawing them slightly wider cut the change in a star's light between frames from 41% to 5%.
+**No flicker.** The faintest stars are narrower than a pixel, so they blinked on and off as they moved. Drawing them slightly wider cut the change in a star's light between frames from 41% to 5%. The halos of bright stars also grow in as they enter the frame, instead of flashing on at the edge.
 
 **The loop.** The camera turns exactly 360° around the galaxy, and its speed and tilt come from curves that wrap around, so the last frame leads straight into the first.
 
