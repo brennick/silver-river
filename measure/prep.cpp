@@ -1,8 +1,8 @@
 // Turns the downloaded sky data into three layers the renderer reads.
-//   ./prep sky     NASA's Gaia map  -> build/sky.rgb9e5   32768 x 16384, galactic coordinates, colours repaired
-//   ./prep stars   Gaia + HYG       -> build/stars.bin    direction, distance, colour and brightness of each star
+//   ./prep sky     NASA's Gaia map  -> build/real-sky.rgb9e5   32768 x 16384, galactic coordinates, colours repaired
+//   ./prep stars   Gaia + HYG       -> build/real-stars.bin    direction, distance, colour and brightness of each star
 //   ./prep counts  the same stars    -> stars.txt, counts.txt and build/density.f32: the bright ones as a list, the rest as counts
-//   ./prep gas     hydrogen surveys -> build/gas.rg16f    32768 x 8192 (|b| < 45), hydrogen and oxygen, in rayleighs
+//   ./prep gas     hydrogen surveys -> build/real-gas.rg16f    32768 x 8192 (|b| < 45), hydrogen and oxygen, in rayleighs
 // These are only measured from: see README.md. Every map has galactic longitude 0 in the middle, increasing to the left, and north at the top.
 #include <algorithm>
 #include <atomic>
@@ -77,7 +77,7 @@ static void sky() {
   par(H / B, ^(size_t b) { const int w2 = W + 2 * R, h2 = B + 2 * R; vector<float> px((size_t)w2 * h2 * 3), lm((size_t)w2 * h2); for (int j = 0; j < h2; j++) { int y = std::clamp((int)b * B + j - R, 0, H - 1); for (int i = 0; i < w2; i++) { float* c = &px[((size_t)j * w2 + i) * 3]; d5(out[(size_t)y * W + ((i - R) & (W - 1))], c); lm[(size_t)j * w2 + i] = .25f * c[0] + .6f * c[1] + .15f * c[2]; } }
     for (int j = 0; j < B; j++) for (int i = 0; i < W; i++) { float v[25], m[3] = {0, 0, 0}, sum = 0; int n = 0; for (int q = 0; q <= 2 * R; q++) for (int r = 0; r <= 2 * R; r++) { size_t k = (size_t)(j + q) * w2 + i + r; v[n++] = lm[k]; sum += lm[k]; for (int c = 0; c < 3; c++) m[c] += px[k * 3 + c]; }
       size_t k = (size_t)(j + R) * w2 + i + R; float l = lm[k]; std::nth_element(v, v + 12, v + 25); float base = .5f * v[12] + .5f * sum / 25, o = base + keep * (l - base), z[3]; for (int c = 0; c < 3; c++) z[c] = o * (.6f * m[c] / std::max(sum, 1e-9f) + .4f * px[k * 3 + c] / std::max(l, 1e-9f)); fin[((size_t)b * B + j) * W + i] = e5(z[0], z[1], z[2]); } });
-  write_all("build/sky.rgb9e5", fin, (size_t)W * H * 4); }
+  write_all("build/real-sky.rgb9e5", fin, (size_t)W * H * 4); }
 
 // ---- stars
 struct Star { float x, y, z, d, r, g, b, mag; }; static vector<float> hue;   // unit direction (galactic), distance in light years, colour of brightness 1, visual magnitude
@@ -97,7 +97,7 @@ static void counts(const vector<Star>& v) { const int w = 1024, h = 512; vector<
   write_all("build/density.f32", S, sm.size() * 4); printf("%zu stars counted\n", used); }
 static void stars(FILE* tab = 0) { vector<Star> out; std::unordered_multimap<int, std::pair<double, double>> seen; auto cell = [](double ra, double de) { return (int)(floor((de + 90) * 20)) * 100000 + (int)floor(ra * 20); };
   FILE* f = fopen("data/hyg/hygdata_v41.csv", "r"); if (!f) die("no HYG data"); char* ln = 0; size_t cap = 0; getline(&ln, &cap, f); auto h = split(ln); auto col = [&](const char* n) { return (int)(std::find(h.begin(), h.end(), n) - h.begin()); };
-  int cr = col("ra"), cd = col("dec"), cs = col("dist"), cm = col("mag"), cc = col("ci"), cb = col("bayer"), ck = col("con"), ch = col("hip"), cp = col("proper"); FILE* names = fopen("build/names.txt", "w");
+  int cr = col("ra"), cd = col("dec"), cs = col("dist"), cm = col("mag"), cc = col("ci"), cb = col("bayer"), ck = col("con"), ch = col("hip"), cp = col("proper"); FILE* names = fopen("build/real-names.txt", "w");
   while (getline(&ln, &cap, f) > 0) { auto v = split(ln); double m = atof(v[cm].c_str()); if (m > 8 || m < -5) continue; double ra = atof(v[cr].c_str()) * 15, de = atof(v[cd].c_str()), d = atof(v[cs].c_str()); Star s; galactic(ra, de, &s.x); s.d = d > 0 && d < 90000 ? d * 3.26156 : 3000; { double bv = v[cc].empty() ? 0.4 : atof(v[cc].c_str()); tint(teff(bv), s); hue.push_back(bv); const string& cn = v[ck]; if (m <= 6.5 && tab) fprintf(tab, "%.3f %.3f %.1f %.2f %.2f %s %s %s\n", atan2(s.y, s.x) / RAD, asin(s.z) / RAD, s.d, bv, m, cn.empty() ? "-" : cn.c_str(), v[cb].empty() ? "-" : v[cb].c_str(), v[cp].c_str()); } s.mag = m;
     if (!v[cb].empty() && m < 6.5) fprintf(names, "%s %s %zu %.2f %s\n", v[ck].c_str(), v[cb].c_str(), out.size(), m, v[cp].c_str()); seen.emplace(cell(ra, de), std::pair{ra, de}); out.push_back(s); }
   fclose(f); fclose(names); size_t bright = out.size(), dup = 0, far = 0; DIR* dir = opendir("data/gaia/parts"); if (!dir) die("no Gaia data"); vector<string> files; while (auto* e = readdir(dir)) if (strstr(e->d_name, ".csv") && !strstr(e->d_name, ".part")) files.push_back(e->d_name); std::sort(files.begin(), files.end());
@@ -106,7 +106,7 @@ static void stars(FILE* tab = 0) { vector<Star> out; std::unordered_multimap<int
       Star s; galactic(a[0], a[1], &s.x); if (has[2] && has[3] && a[2] > 4 * a[3]) s.d = 3261.56 / a[2]; else { s.d = 6500; far++; } tint(teff(0.02 + 0.80 * x), s); hue.push_back(0.02 + 0.80 * x); s.mag = V; out.push_back(s); } fclose(f); }
   if (tab) { counts(out); return; }
   std::stable_sort(out.begin() + bright, out.end(), [](const Star& a, const Star& b) { return a.mag < b.mag; });
-  printf("%zu bright stars from HYG, %zu more from Gaia (%zu already in HYG, %zu without a good distance), %zu patches\n", bright, out.size() - bright, dup, far, files.size()); write_all("build/stars.bin", out.data(), out.size() * sizeof(Star)); }
+  printf("%zu bright stars from HYG, %zu more from Gaia (%zu already in HYG, %zu without a good distance), %zu patches\n", bright, out.size() - bright, dup, far, files.size()); write_all("build/real-stars.bin", out.data(), out.size() * sizeof(Star)); }
 
 // ---- gas
 static const int GW = 32768, GH = 8192, TS = 1024;
@@ -134,7 +134,7 @@ static void gas() { printf("reading\n"); vector<float> n = tiles("nsns"), s = ti
       auto lo = [&](const float* D) { float u = (x + .5f) / Q - .5f, v = (y + .5f) / Q - .5f; int x0 = floorf(u), y0 = std::clamp((int)floorf(v), 0, h - 2); float fx = u - x0, fy = std::clamp(v - y0, 0.f, 1.f); int xa = (x0 + w) % w, xb = (x0 + 1) % w; return (D[y0 * w + xa] * (1 - fx) + D[y0 * w + xb] * fx) * (1 - fy) + (D[(y0 + 1) * w + xa] * (1 - fx) + D[(y0 + 1) * w + xb] * fx) * fy; };
       float vn = N[i] * kn + lo(DN) * .7f, vs = C[i] * ks + lo(DS), t = std::clamp((de + 14) / 8, 0.f, 1.f); t = t * t * (3 - 2 * t); bool on = vn == vn, os = vs == vs; float v = on && os ? vs + (vn - vs) * t : on ? vn : os ? vs : F[i]; O[i] = v == v ? std::max(v, 0.f) : 0; } });
   // What's left of the very brightest southern stars: around each, hold the gas to the range seen in a ring further out.
-  { FILE* f = fopen("build/stars.bin", "rb"); if (!f) die("run ./prep stars first"); Star t; int fixed = 0; while (fread(&t, sizeof t, 1, f) == 1 && t.mag < 90) { if (t.mag > 2.6) { if (ftell(f) > 32 * 45000) break; continue; } double de = asin(-0.4838350155 * t.x + 0.7469822445 * t.y + 0.4559837762 * t.z) / RAD, b = asin(t.z) / RAD, l = atan2(t.y, t.x) / RAD, r = 0.7 + 0.25 * std::max(0., 2.0 - t.mag); if (de > -5 || fabs(b) > 42) continue; fixed++; if (t.r > 2 * t.b && fabs(b) < 10) r *= 2.4;   // red giants bled furthest, the survey being taken in red light
+  { FILE* f = fopen("build/real-stars.bin", "rb"); if (!f) die("run ./prep stars first"); Star t; int fixed = 0; while (fread(&t, sizeof t, 1, f) == 1 && t.mag < 90) { if (t.mag > 2.6) { if (ftell(f) > 32 * 45000) break; continue; } double de = asin(-0.4838350155 * t.x + 0.7469822445 * t.y + 0.4559837762 * t.z) / RAD, b = asin(t.z) / RAD, l = atan2(t.y, t.x) / RAD, r = 0.7 + 0.25 * std::max(0., 2.0 - t.mag); if (de > -5 || fabs(b) > 42) continue; fixed++; if (t.r > 2 * t.b && fabs(b) < 10) r *= 2.4;   // red giants bled furthest, the survey being taken in red light
       const double px = 360. / GW, cb = cos(b * RAD); int cx = (180 - l) / px, cy = (45 - b) / px, R = 1.9 * r / px, Rx = R / cb; vector<float> ring; auto at = [&](int x, int y) -> float& { return O[(size_t)y * GW + ((x + GW) & (GW - 1))]; };
       for (int y = std::max(0, cy - R); y <= std::min(GH - 1, cy + R); y++) for (int x = cx - Rx; x <= cx + Rx; x += 2) { double d = hypot((x - cx) * cb, y - cy) * px; if (d > 1.35 * r && d < 1.9 * r) ring.push_back(at(x, y)); } if (ring.size() < 50) continue; std::sort(ring.begin(), ring.end()); float lo = ring[ring.size() / 5], hi = ring[ring.size() * 3 / 5];
       for (int y = std::max(0, cy - R); y <= std::min(GH - 1, cy + R); y++) for (int x = cx - Rx; x <= cx + Rx; x++) { double d = hypot((x - cx) * cb, y - cy) * px; float w = std::clamp((1.35 - d / r) / .35, 0., 1.); w = w * w * (3 - 2 * w); if (w > 0) { float& v = at(x, y); v += (std::clamp(v, lo, hi) - v) * w; } } } fclose(f); printf("cleaned around %d bright southern stars\n", fixed); }
@@ -142,6 +142,6 @@ static void gas() { printf("reading\n"); vector<float> n = tiles("nsns"), s = ti
   vector<float> ox = tiles("oiii"); float* X = ox.data(); auto lo = shrink(ox, Q); vector<float> lows(w * h); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { vector<float> v; for (int j = -3; j <= 3; j++) for (int i = -3; i <= 3; i++) { int yy = y + j; if (yy < 0 || yy >= h) continue; float q = lo[yy * w + (x + i + w) % w]; if (q == q) v.push_back(q); } if (v.size() < 5) continue; std::nth_element(v.begin(), v.begin() + v.size() / 5, v.end()); lows[y * w + x] = v[v.size() / 5]; }
   lows = blur(lows, w, h, 1, 2.5); const float* LO = lows.data(); float kx = kn;
   vector<float16_t> hf(out.size() * 2); float16_t* HF = hf.data(); par(GH, ^(size_t y) { for (int x = 0; x < GW; x++) { size_t i = y * GW + x; HF[2 * i] = std::min(O[i], 60000.f); float v = X[i]; int a = std::min(x / Q, w - 1), b = std::min((int)y / Q, h - 1); v = v == v ? (v - LO[b * w + a]) * kx : 0; HF[2 * i + 1] = std::clamp(v, 0.f, 60000.f); } });
-  write_all("build/gas.rg16f", hf.data(), hf.size() * 2); }
+  write_all("build/real-gas.rg16f", hf.data(), hf.size() * 2); }
 
 int main(int c, char** v) { mkdir("build", 0755); string a = c > 1 ? v[1] : ""; if (a == "sky") sky(); else if (a == "stars") stars(); else if (a == "counts") { FILE* f = fopen("measured/stars.txt", "w"); fprintf(f, "# The stars you can see without a telescope, to magnitude 6.5 (HYG): galactic longitude, latitude, distance (light years), colour B-V, magnitude, constellation, Bayer letter, name\n"); stars(f); fclose(f); } else if (a == "gas") gas(); else die("usage: prep sky | stars | counts | gas"); }

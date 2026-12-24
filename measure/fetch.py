@@ -1,8 +1,8 @@
 #!/usr/bin/python3
-"""Download the sky data Silver River is made from, into data/ (about 6.5 GB, and safe to delete after a render).
+"""Download the sky surveys that measured/ is worked out from, into data/ (about 6.5 GB, and safe to delete afterwards).
 
-  python3 fetch.py              everything that is missing
-  python3 fetch.py maps stars   only some of: maps stars gas clouds
+  python3 measure/fetch.py              everything that is missing
+  python3 measure/fetch.py maps stars   only some of: maps stars gas clouds
 
 maps   NASA Deep Star Maps 2020: the Milky Way as seen by Gaia
 stars  Gaia DR3 (positions, colours, distances) and the HYG catalogue (the brightest stars, with names)
@@ -10,7 +10,7 @@ gas    glowing hydrogen and oxygen: the Northern Sky Narrowband Survey, and SHAS
 clouds the blue and gold dust around Antares and the Pleiades, and the Andromeda galaxy, from the Digitized Sky Survey
 """
 import concurrent.futures as cf, json, math, os, pathlib, subprocess, sys, time, urllib.parse, urllib.request
-D = pathlib.Path(__file__).resolve().parent / "data"
+D = pathlib.Path(__file__).resolve().parent.parent / "data"
 NASA = "https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004800/a004851/"
 HYG = "https://raw.githubusercontent.com/astronexus/HYG-Database/main/hyg/CURRENT/hygdata_v41.csv"
 TAP = "https://gea.esac.esa.int/tap-server/tap/sync"

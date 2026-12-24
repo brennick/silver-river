@@ -57,15 +57,16 @@ kernel void sky(device uint* out [[buffer(0)]], constant Sky& u [[buffer(1)]], t
   uint2 g = t + uint2(u.x, u.y); float2 size = float2(u.w, u.h); float3 d = direction(float2(g) + 0.5, size); float pix = 360 / size.x; uint sd = uint(u.seed);
   // Bend the measured shapes a little, so their soft edges break into tongues and wisps.
   float3 q = d * 57.29578; float3 w = 0.55 * noise3(q / 1.3, sd + 40) + 0.24 * noise3(q / 0.45, sd + 43) + 0.10 * noise3(q / 0.16, sd + 46) + 0.045 * noise3(q / 0.06, sd + 49); float3 dw = normalize(d + w * u.warp / 57.29578);
-  float2 a = lonlat(dw); float A = max(cubic(DU, float2(a.x, (u.dtop - a.y) / (u.dtop - u.dbottom))).x, 0.0); if (a.y > u.dtop || a.y < u.dbottom) A = 0;
-  float n = turbulence(dw, u.first, pix, u.fall, u.ridge, sd); A *= u.gain * exp(u.rough * n - 0.045 * u.rough * u.rough);
+  float2 a = lonlat(dw); float A = cubic(DU, float2(a.x, (u.dtop - a.y) / (u.dtop - u.dbottom))).x; if (a.y > u.dtop || a.y < u.dbottom) A = 0;
+  float n = turbulence(dw, u.first, pix, u.fall, u.ridge, sd); A = u.gain * (A + (min(max(A, 0.0), 0.7 + 0.35 * A) + 0.22 * exp(-a.y * a.y / 120)) * (exp(u.rough * n - 0.045 * u.rough * u.rough) - 1));
   float2 uv = (float2(g) + 0.5) / size; float3 fg = FG.sample(wrap, uv).rgb, bg = BG.sample(wrap, uv).rgb, c = fg + bg * exp(-0.921 * A * float3(u.extr, 1, u.extb));
   float3 m = TI.sample(wrap, float2(uv.x, (u.dtop - lonlat(d).y) / (u.dtop - u.dbottom))).rgb; float l0 = dot(c, float3(0.229, 0.692, 0.079)); c *= exp(float3(m.y, 0, m.z)); c *= l0 * exp(m.x) / max(dot(c, float3(0.229, 0.692, 0.079)), 1e-9);   // measured colour of the star clouds
+  c += 1.05e-4 * float3(1.05, 1, 0.95);   // light of the scattered stars the shapes were measured without
   // Stars too faint to draw one by one: their light arrives in specks, not evenly.
   // Each step halves their brightness. SHARE is how much of the light each step carries, as measured in Gaia's map; in brighter, more distant star clouds less of it is in the bright ones.
-  if (u.grain > 0) { float cs = max(0.2, sqrt(1 - d.z * d.z)), I = max(dot(c, float3(0.229, 0.692, 0.079)), 1e-9), one = 1.3e-2 * pow(size.x / 32768, 2) / cs, fewer = u.grain * min(1.15, pow(I / 5e-4, -0.22)), got = 0; float3 sum = 0; const float SHARE[8] = {0.030, 0.070, 0.130, 0.170, 0.150, 0.120, 0.090, 0.060};
+  if (u.grain > 0) { float cs = max(0.2, sqrt(1 - d.z * d.z)), I = max(dot(c, float3(0.229, 0.692, 0.079)), 1e-9), one = 1.3e-2 * pow(size.x / 32768, 2) / cs, fewer = u.grain * min(1.15, pow(I / 5e-4, -0.15)), got = 0; float3 sum = 0; const float SHARE[8] = {0.05, 0.08, 0.10, 0.08, 0.05, 0.03, 0.02, 0.01};
     for (int k = 0; k < 8; k++, one *= 0.5) { float share = SHARE[k] * fewer, lam = I * share / one; got += share; if (lam > 30) { sum += c * share; continue; } float x = rnd(int3(int2(g), k), sd + 90), p = exp(-lam), acc = p; int m = 0; while (x > acc && m < 60) { m++; p *= lam / m; acc += p; }   // how many fall in this pixel, by chance
-      if (m > 0) { float t = (rnd(int3(int2(g), k), sd + 95) + rnd(int3(int2(g), k), sd + 96) - 1) * 0.55; float3 h = c / I * exp(float3(0.42, 0, -0.62) * t); h /= dot(h, float3(0.229, 0.692, 0.079)); sum += h * one * m * (0.7 + 0.6 * rnd(int3(int2(g), k), sd + 97)); } }
+      if (m > 0) { float t = (rnd(int3(int2(g), k), sd + 95) + rnd(int3(int2(g), k), sd + 96) - 1) * 0.85; float3 h = c / I * exp(float3(0.42, 0, -0.62) * t); h /= dot(h, float3(0.229, 0.692, 0.079)); sum += h * one * m * (0.7 + 0.6 * rnd(int3(int2(g), k), sd + 97)); } }
     c = c * max(0.0, 1 - got) + sum; }
   // Dust lit by the bright stars inside it, and the Andromeda galaxy.
   float2 gl = lonlat(normalize(d + w * 0.05 / 57.29578)); float3 lit = cubic(GL, float2(gl.x, (u.dtop - gl.y) / (u.dtop - u.dbottom))).rgb; if (max(lit.r, max(lit.g, lit.b)) > 0.004) { float k = turbulence(d, 0.16, pix, 0.7, 0.35, sd + 200); lit = max(lit, 0.0); c += lit * lit * 1e-3 * exp(0.55 * k); }
@@ -76,4 +77,4 @@ kernel void gas(device half2* out [[buffer(0)]], constant Sky& u [[buffer(1)]], 
   uint2 g = t + uint2(u.x, u.y); float l = (0.5 - (g.x + 0.5) / u.w) * 2 * M_PI_F, b = (0.5 - (g.y + 0.5) / u.h) * M_PI_F / 2; float3 d = float3(cos(b) * cos(l), cos(b) * sin(l), sin(b)); float pix = 360.0 / u.w; uint sd = uint(u.seed) + 300;
   float3 q = d * 57.29578, w = 0.50 * noise3(q / 0.6, sd + 40) + 0.24 * noise3(q / 0.21, sd + 43) + 0.11 * noise3(q / 0.075, sd + 46) + 0.05 * noise3(q / 0.03, sd + 49); float2 a = lonlat(normalize(d + w * u.warp / 57.29578)); float2 v = cubic(GA, float2(a.x, (45 - a.y) / 90)).xy;
   float n = turbulence(normalize(d + w * 0.5 * u.warp / 57.29578), u.first, pix, u.fall, u.ridge, sd), o = turbulence(normalize(d + w * 0.5 * u.warp / 57.29578), u.first * 0.8, pix, u.fall, u.ridge, sd + 60), k = smoothstep(0.1, 1.6, v.x), ko = smoothstep(0.1, 1.4, v.y);
-  v += u.rough * float2(n * k, (0.45 * n + 0.75 * o) * ko); v = max(v, 0.0); out[g.y * u.w + g.x] = half2(3 + 6 * (exp(v.x) - 1), 1 + 3 * (exp(v.y) - 1)); }
+  v += u.rough * float2(n * k, (0.45 * n + 0.75 * o) * ko); v = clamp(v, 0.0, 8.0); out[g.y * u.w + g.x] = half2(3 + 6 * (exp(v.x) - 1), 1 + 3 * (exp(v.y) - 1)); }
