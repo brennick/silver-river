@@ -15,7 +15,7 @@ long() {   # file name, extra options
   mv unfinished-$1 $1; rm -f unfinished-$1.sb-*(N); echo "finished $1"
 }
 case "$1" in
-  preview) ./silver --w 2560 --h 1440 --fps 60 --duty ${DUTY:-0.8} --from ${FROM:-0} --frames 720 --mbps ${MBPS:-6} --out silver-river-preview-1440p.mov ;;
+  preview) ./silver --w 2560 --h 1440 --fps 60 --duty ${DUTY:-0.8} --from ${FROM:-0} --frames 720 --mbps ${MBPS:-6} --out silver-river-preview-1440p.mov; rm -f silver-river-preview-1440p.mov.sb-*(N) ;;
   still)   ./silver --w 5120 --h 2880 --phases ${PHASE:-0} --png silver-river-still-5k.png ;;
   full)    long silver-river-4k-240fps.mov ;;
   constellations) long silver-river-constellations-4k-240fps.mov --lines ${LINES_OPACITY:-0.3} ;;
