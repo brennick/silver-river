@@ -55,7 +55,7 @@ You need an Apple silicon Mac, the Xcode Command Line Tools (`xcode-select --ins
 ./render.sh full
 ```
 
-This writes `silver-river-4k-240fps.mov` (about SIZE_GB GB) in about RENDER_MIN minutes on an M5 Pro. For the version with lines, use `./render.sh constellations`. When it's done you can delete the `build` folder.
+This writes `silver-river-4k-240fps.mov` (about 1.7 GB) in about 20 minutes on an M5 Pro. For the version with lines, use `./render.sh constellations`. When it's done you can delete the `build` folder.
 
 By default it runs at about 80% so the laptop stays cooler. To go faster, use `DUTY=1 ./render.sh full`.
 

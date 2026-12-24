@@ -2,6 +2,7 @@
 # render.sh preview | still | full | constellations
 set -e
 cd "$(dirname "$0")"
+xcrun swiftc --version >/dev/null 2>&1 || export DEVELOPER_DIR=/Library/Developer/CommandLineTools   # if Xcode is installed but not set up yet, use the Command Line Tools
 [[ -x silver && -x galaxy && -x trim ]] || ./build.sh
 # 1. The sky: worked out from the numbers in measured/, a few seconds.
 if ! [[ -f build/sky.rgb9e5 && -f build/stars.bin && -f build/gas.rg16f && -z $(find galaxy.metal galaxy.swift measured -newer build/sky.rgb9e5) ]]; then ./galaxy all; fi
