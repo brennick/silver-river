@@ -20,21 +20,21 @@ func tex(_ w: Int, _ h: Int, _ f: MTLPixelFormat, target: Bool = false) -> MTLTe
 func run(_ cb: MTLCommandBuffer, _ p: MTLComputePipelineState, _ t: [MTLTexture], _ w: Int, _ h: Int, _ u: U? = nil) { let e = cb.makeComputeCommandEncoder()!; e.setComputePipelineState(p); for (i, x) in t.enumerated() { e.setTexture(x, index: i) }; if var v = u { e.setBytes(&v, length: MemoryLayout<U>.stride, index: 0) }; e.dispatchThreads(MTLSize(width: w, height: h, depth: 1), threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1)); e.endEncoding() }
 
 // ---- layers
-func load(_ path: String, _ f: MTLPixelFormat, _ bpp: Int, _ h: Int) -> MTLTexture {   // four overlapping slices with mipmaps
-  guard let m = try? Data(contentsOf: URL(fileURLWithPath: path), options: .alwaysMapped) else { print("missing \(path): run ./build.sh and ./prep first"); exit(1) }
-  let W0 = 32768, inner = 8192, pad = 64, sw = inner + 2 * pad, d = MTLTextureDescriptor(); d.textureType = .type2DArray; d.pixelFormat = f; d.width = sw; d.height = h; d.arrayLength = 4; d.mipmapLevelCount = 6; d.usage = [.shaderRead, .renderTarget]; d.storageMode = .shared
+func load(_ path: String, _ f: MTLPixelFormat, _ bpp: Int, _ shape: Int) -> MTLTexture {   // four overlapping slices with mipmaps
+  guard let m = try? Data(contentsOf: URL(fileURLWithPath: path), options: .alwaysMapped) else { print("missing \(path): run ./build.sh and ./galaxy first"); exit(1) }
+  let W0 = Int((Double(m.count / bpp * shape)).squareRoot().rounded()), h = W0 / shape, inner = W0 / 4, pad = W0 / 512, sw = inner + 2 * pad, d = MTLTextureDescriptor(); d.textureType = .type2DArray; d.pixelFormat = f; d.width = sw; d.height = h; d.arrayLength = 4; d.mipmapLevelCount = 6; d.usage = [.shaderRead, .renderTarget]; d.storageMode = .shared
   let t = dev.makeTexture(descriptor: d)!; m.withUnsafeBytes { p in DispatchQueue.concurrentPerform(iterations: 4 * h / 256) { k in let s = k % 4, y = k / 4 * 256; var b = [UInt8](repeating: 0, count: sw * 256 * bpp)
     b.withUnsafeMutableBytes { o in for r in 0..<256 { let row = (y + r) * W0 * bpp; for (dst, src, n) in [(0, (s * inner - pad + W0) % W0, pad), (pad, s * inner, inner), (pad + inner, (s + 1) * inner % W0, pad)] { memcpy(o.baseAddress! + (r * sw + dst) * bpp, p.baseAddress! + row + src * bpp, n * bpp) } } }
     t.replace(region: MTLRegionMake2D(0, y, sw, 256), mipmapLevel: 0, slice: s, withBytes: b, bytesPerRow: sw * bpp, bytesPerImage: 0) } }
   let cb = q.makeCommandBuffer()!, e = cb.makeBlitCommandEncoder()!; e.generateMipmaps(for: t); e.endEncoding(); cb.commit(); cb.waitUntilCompleted(); if let e = cb.error { print("GPU", e); exit(1) }; return t }
-let t0 = Date(), skyT = load("build/sky.rgb9e5", .rgb9e5Float, 4, 16384), gasT = load("build/gas.rg16f", .rg16Float, 4, 8192)
-let starD = try! Data(contentsOf: URL(fileURLWithPath: "build/stars.bin")), starN = starD.count / 32, starB = starD.withUnsafeBytes { dev.makeBuffer(bytes: $0.baseAddress!, length: $0.count, options: .storageModeShared)! }
+let t0 = Date(), skyT = load(args["--sky"] ?? "build/sky.rgb9e5", .rgb9e5Float, 4, 2), gasT = load(args["--gasmap"] ?? "build/gas.rg16f", .rg16Float, 4, 4)
+let starD = try! Data(contentsOf: URL(fileURLWithPath: args["--starmap"] ?? "build/stars.bin")), starN = starD.count / 32, starB = starD.withUnsafeBytes { dev.makeBuffer(bytes: $0.baseAddress!, length: $0.count, options: .storageModeShared)! }
 let starP = starB.contents().bindMemory(to: Float.self, capacity: starN * 8)
 
 // ---- constellation figures, from figures.txt
 struct Line { var a: UInt32, b: UInt32, group: UInt32, pad: UInt32 = 0 }
 var lines: [Line] = [], centres: [SIMD3<Double>] = [], figures: [String] = []
-do { var ids: [String: (UInt32, Double)] = [:]; for l in (try! String(contentsOfFile: "build/names.txt", encoding: .utf8)).split(separator: "\n") { let f = l.split(separator: " "); let base = String(f[1].split(separator: "-")[0]); for k in ["\(f[0]).\(f[1].replacingOccurrences(of: "-", with: ""))", "\(f[0]).\(base)"] { let m = Double(f[3])!; if ids[k] == nil || ids[k]!.1 > m { ids[k] = (UInt32(f[2])!, m) } } }
+do { var ids: [String: (UInt32, Double)] = [:]; for l in (try! String(contentsOfFile: args["--names"] ?? "build/names.txt", encoding: .utf8)).split(separator: "\n") { let f = l.split(separator: " "); let base = String(f[1].split(separator: "-")[0]); for k in ["\(f[0]).\(f[1].replacingOccurrences(of: "-", with: ""))", "\(f[0]).\(base)"] { let m = Double(f[3])!; if ids[k] == nil || ids[k]!.1 > m { ids[k] = (UInt32(f[2])!, m) } } }
   for l in ((try? String(contentsOfFile: "figures.txt", encoding: .utf8)) ?? "").split(separator: "\n") where !l.hasPrefix("#") { let w = l.split(separator: " ").map(String.init), g = UInt32(figures.count); var sum = SIMD3<Double>(), used = Set<UInt32>(); figures.append(w[0])
     for path in w.dropFirst() { var last: UInt32?; for s in path.split(separator: "-") { let key = s.contains(".") ? String(s) : "\(w[0]).\(s)"; guard let i = ids[key]?.0 else { print("figures.txt: no star \(key)"); last = nil; continue }; if let p = last { lines.append(Line(a: p, b: i, group: g)) }; last = i; if used.insert(i).inserted { let k = Int(i) * 8; sum += SIMD3(Double(starP[k]), Double(starP[k + 1]), Double(starP[k + 2])) } } }
     centres.append(simd_length(sum) > 0 ? simd_normalize(sum) : SIMD3(0, 0, 1)) } }
