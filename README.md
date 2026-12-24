@@ -4,7 +4,7 @@ An animated wallpaper for macOS that takes you once around the Milky Way. Every 
 
 "Silver River" is the old Chinese name for the Milky Way.
 
-VIDEO_LINK
+https://github.com/user-attachments/assets/ed15b4ac-f290-475a-9241-fc87a4c0aa28
 
 ## What you'll see
 
