@@ -2,11 +2,9 @@
 # render.sh preview | still | full | constellations
 set -e
 cd "$(dirname "$0")"
-[[ -x silver && -x prep && -x trim ]] || ./build.sh
-# 1. The sky: download it once, then turn it into the three layers the renderer reads.
-if ! [[ -f build/sky.rgb9e5 && -f build/stars.bin && -f build/gas.rg16f ]]; then
-  python3 fetch.py; ./prep sky; ./prep stars; ./prep gas
-fi
+[[ -x silver && -x galaxy && -x trim ]] || ./build.sh
+# 1. The sky: worked out from the numbers in measured/, a few seconds.
+if ! [[ -f build/sky.rgb9e5 && -f build/stars.bin && -f build/gas.rg16f && -z $(find galaxy.metal galaxy.swift measured -newer build/sky.rgb9e5) ]]; then ./galaxy all; fi
 # 2. The video.
 long() {   # file name, extra options
   # The encoder's first frames are soft, so start 5 seconds before the loop does and cut that part off afterwards.

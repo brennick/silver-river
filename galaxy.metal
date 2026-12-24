@@ -53,7 +53,7 @@ static float4 cubic(texture2d<float> t, float2 uv) { float2 sz = float2(t.get_wi
 static float2 lonlat(float3 d) { return float2(0.5 - atan2(d.y, d.x) / (2 * M_PI_F), asin(clamp(d.z, -1.0, 1.0)) * 180 / M_PI_F); }
 static uint e5(float3 c) { c = max(c, 0.0); float m = max(max(c.r, c.g), max(c.b, 1e-8)); int e = max(-16, int(floor(log2(m)))) + 1; float d = exp2(float(e - 9)); if (floor(m / d + 0.5) == 512) { d *= 2; e++; } uint3 v = uint3(c / d + 0.5); return v.b << 18 | v.g << 9 | v.r | uint(e + 15) << 27; }
 
-kernel void sky(device uint* out [[buffer(0)]], constant Sky& u [[buffer(1)]], texture2d<float> FG [[texture(0)]], texture2d<float> BG [[texture(1)]], texture2d<float> DU [[texture(2)]], texture2d<float> TI [[texture(3)]], uint2 t [[thread_position_in_grid]]) {
+kernel void sky(device uint* out [[buffer(0)]], constant Sky& u [[buffer(1)]], texture2d<float> FG [[texture(0)]], texture2d<float> BG [[texture(1)]], texture2d<float> DU [[texture(2)]], texture2d<float> TI [[texture(3)]], texture2d<float> GL [[texture(4)]], uint2 t [[thread_position_in_grid]]) {
   uint2 g = t + uint2(u.x, u.y); float2 size = float2(u.w, u.h); float3 d = direction(float2(g) + 0.5, size); float pix = 360 / size.x; uint sd = uint(u.seed);
   // Bend the measured shapes a little, so their soft edges break into tongues and wisps.
   float3 q = d * 57.29578; float3 w = 0.55 * noise3(q / 1.3, sd + 40) + 0.24 * noise3(q / 0.45, sd + 43) + 0.10 * noise3(q / 0.16, sd + 46) + 0.045 * noise3(q / 0.06, sd + 49); float3 dw = normalize(d + w * u.warp / 57.29578);
@@ -62,5 +62,18 @@ kernel void sky(device uint* out [[buffer(0)]], constant Sky& u [[buffer(1)]], t
   float2 uv = (float2(g) + 0.5) / size; float3 fg = FG.sample(wrap, uv).rgb, bg = BG.sample(wrap, uv).rgb, c = fg + bg * exp(-0.921 * A * float3(u.extr, 1, u.extb));
   float3 m = TI.sample(wrap, float2(uv.x, (u.dtop - lonlat(d).y) / (u.dtop - u.dbottom))).rgb; float l0 = dot(c, float3(0.229, 0.692, 0.079)); c *= exp(float3(m.y, 0, m.z)); c *= l0 * exp(m.x) / max(dot(c, float3(0.229, 0.692, 0.079)), 1e-9);   // measured colour of the star clouds
   // Stars too faint to draw one by one: their light arrives in specks, not evenly.
-  if (u.grain > 0) { float s = 0; float3 tint = 0; for (int k = 0; k < 3; k++) { float r = rnd(int3(int2(g), k), sd + 90), f = 0.18 / sqrt(max(r, 0.002)) - 0.36; s += f; tint += f * mix(float3(1.35, 0.95, 0.6), float3(0.85, 1.02, 1.3), rnd(int3(int2(g), k), sd + 95)); } c *= max(1 + u.grain * mix(float3(s), tint, 0.5), 0.0); }
+  // Each step halves their brightness. SHARE is how much of the light each step carries, as measured in Gaia's map; in brighter, more distant star clouds less of it is in the bright ones.
+  if (u.grain > 0) { float cs = max(0.2, sqrt(1 - d.z * d.z)), I = max(dot(c, float3(0.229, 0.692, 0.079)), 1e-9), one = 1.3e-2 * pow(size.x / 32768, 2) / cs, fewer = u.grain * min(1.15, pow(I / 5e-4, -0.22)), got = 0; float3 sum = 0; const float SHARE[8] = {0.030, 0.070, 0.130, 0.170, 0.150, 0.120, 0.090, 0.060};
+    for (int k = 0; k < 8; k++, one *= 0.5) { float share = SHARE[k] * fewer, lam = I * share / one; got += share; if (lam > 30) { sum += c * share; continue; } float x = rnd(int3(int2(g), k), sd + 90), p = exp(-lam), acc = p; int m = 0; while (x > acc && m < 60) { m++; p *= lam / m; acc += p; }   // how many fall in this pixel, by chance
+      if (m > 0) { float t = (rnd(int3(int2(g), k), sd + 95) + rnd(int3(int2(g), k), sd + 96) - 1) * 0.55; float3 h = c / I * exp(float3(0.42, 0, -0.62) * t); h /= dot(h, float3(0.229, 0.692, 0.079)); sum += h * one * m * (0.7 + 0.6 * rnd(int3(int2(g), k), sd + 97)); } }
+    c = c * max(0.0, 1 - got) + sum; }
+  // Dust lit by the bright stars inside it, and the Andromeda galaxy.
+  float2 gl = lonlat(normalize(d + w * 0.05 / 57.29578)); float3 lit = cubic(GL, float2(gl.x, (u.dtop - gl.y) / (u.dtop - u.dbottom))).rgb; if (max(lit.r, max(lit.g, lit.b)) > 0.004) { float k = turbulence(d, 0.16, pix, 0.7, 0.35, sd + 200); lit = max(lit, 0.0); c += lit * lit * 1e-3 * exp(0.55 * k); }
   out[g.y * u.w + g.x] = e5(c); }
+
+// Glowing hydrogen (red) and oxygen (teal). The measured shapes are on a log scale; threads and ripples are added where the gas is bright.
+kernel void gas(device half2* out [[buffer(0)]], constant Sky& u [[buffer(1)]], texture2d<float> GA [[texture(0)]], uint2 t [[thread_position_in_grid]]) {
+  uint2 g = t + uint2(u.x, u.y); float l = (0.5 - (g.x + 0.5) / u.w) * 2 * M_PI_F, b = (0.5 - (g.y + 0.5) / u.h) * M_PI_F / 2; float3 d = float3(cos(b) * cos(l), cos(b) * sin(l), sin(b)); float pix = 360.0 / u.w; uint sd = uint(u.seed) + 300;
+  float3 q = d * 57.29578, w = 0.50 * noise3(q / 0.6, sd + 40) + 0.24 * noise3(q / 0.21, sd + 43) + 0.11 * noise3(q / 0.075, sd + 46) + 0.05 * noise3(q / 0.03, sd + 49); float2 a = lonlat(normalize(d + w * u.warp / 57.29578)); float2 v = cubic(GA, float2(a.x, (45 - a.y) / 90)).xy;
+  float n = turbulence(normalize(d + w * 0.5 * u.warp / 57.29578), u.first, pix, u.fall, u.ridge, sd), o = turbulence(normalize(d + w * 0.5 * u.warp / 57.29578), u.first * 0.8, pix, u.fall, u.ridge, sd + 60), k = smoothstep(0.1, 1.6, v.x), ko = smoothstep(0.1, 1.4, v.y);
+  v += u.rough * float2(n * k, (0.45 * n + 0.75 * o) * ko); v = max(v, 0.0); out[g.y * u.w + g.x] = half2(3 + 6 * (exp(v.x) - 1), 1 + 3 * (exp(v.y) - 1)); }
