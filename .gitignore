@@ -1,0 +1,15 @@
+# build products
+/prep
+/silver
+# downloaded or generated: rebuild with render.sh
+/data/
+/build/
+*.mov
+!/video/*.mov
+*.mov.sb-*
+silver-river-still-5k.png
+render.log
+# your own wallpaper settings, saved by install.py
+/backup/
+.DS_Store
+__pycache__/

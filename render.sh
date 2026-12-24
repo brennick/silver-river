@@ -1,0 +1,22 @@
+#!/bin/zsh
+# render.sh preview | still | full | constellations
+set -e
+cd "$(dirname "$0")"
+[[ -x silver && -x prep ]] || ./build.sh
+# 1. The sky: download it once, then turn it into the three layers the renderer reads.
+if ! [[ -f build/sky.rgb9e5 && -f build/stars.bin && -f build/gas.rg16f ]]; then
+  python3 fetch.py; ./prep sky; ./prep stars; ./prep gas
+fi
+# 2. The video.
+long() {   # file name, extra options
+  caffeinate -i ./silver --w 4096 --h 2304 --mbps ${MBPS:-50} --duty ${DUTY:-0.8} --out unfinished-$1 ${@:2}
+  python3 marks.py unfinished-$1   # lets macOS use every frame as it eases the video to a stop
+  mv unfinished-$1 $1; echo "finished $1"
+}
+case "$1" in
+  preview) ./silver --w 2560 --h 1440 --fps 60 --duty ${DUTY:-0.8} --from ${FROM:-0} --frames 720 --mbps ${MBPS:-6} --out silver-river-preview-1440p.mov ;;
+  still)   ./silver --w 5120 --h 2880 --phases ${PHASE:-0} --png silver-river-still-5k.png ;;
+  full)    long silver-river-4k-240fps.mov ;;
+  constellations) long silver-river-constellations-4k-240fps.mov --lines ${LINES_OPACITY:-0.3} ;;
+  *) echo "usage: ./render.sh preview | still | full | constellations"; exit 1 ;;
+esac
