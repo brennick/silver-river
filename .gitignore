@@ -1,6 +1,7 @@
 # build products
 /prep
 /silver
+/trim
 # downloaded or generated: rebuild with render.sh
 /data/
 /build/

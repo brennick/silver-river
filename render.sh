@@ -2,16 +2,18 @@
 # render.sh preview | still | full | constellations
 set -e
 cd "$(dirname "$0")"
-[[ -x silver && -x prep ]] || ./build.sh
+[[ -x silver && -x prep && -x trim ]] || ./build.sh
 # 1. The sky: download it once, then turn it into the three layers the renderer reads.
 if ! [[ -f build/sky.rgb9e5 && -f build/stars.bin && -f build/gas.rg16f ]]; then
   python3 fetch.py; ./prep sky; ./prep stars; ./prep gas
 fi
 # 2. The video.
 long() {   # file name, extra options
-  caffeinate -i ./silver --w 4096 --h 2304 --mbps ${MBPS:-50} --duty ${DUTY:-0.8} --out unfinished-$1 ${@:2}
+  # The encoder's first frames are soft, so start 5 seconds before the loop does and cut that part off afterwards.
+  caffeinate -i ./silver --w 4096 --h 2304 --from 56400 --frames 58800 --mbps ${MBPS:-50} --duty ${DUTY:-0.8} --out unfinished-long-$1 ${@:2}
+  ./trim unfinished-long-$1 unfinished-$1 1200; rm -f unfinished-long-$1*(N)
   python3 marks.py unfinished-$1   # lets macOS use every frame as it eases the video to a stop
-  mv unfinished-$1 $1; echo "finished $1"
+  mv unfinished-$1 $1; rm -f unfinished-$1.sb-*(N); echo "finished $1"
 }
 case "$1" in
   preview) ./silver --w 2560 --h 1440 --fps 60 --duty ${DUTY:-0.8} --from ${FROM:-0} --frames 720 --mbps ${MBPS:-6} --out silver-river-preview-1440p.mov ;;

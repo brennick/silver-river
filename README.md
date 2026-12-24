@@ -98,6 +98,7 @@ Tested only on macOS 27.0 with Apple silicon.
 | `main.swift` | Flies the camera and encodes the video. |
 | `path.txt` | The camera's route. |
 | `figures.txt` | Which stars each constellation line joins. |
+| `trim.swift` | Cuts off a 5 second lead-in, because the encoder's first frames are soft. |
 | `marks.py` | Marks the frames where macOS may start using the higher layers. |
 | `install.py` | Installs or removes the wallpaper. |
 
