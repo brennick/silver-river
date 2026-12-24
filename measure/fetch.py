@@ -20,7 +20,7 @@ MAG, CAP = 11.9, 50000
 def get(url, data=None, tries=9, timeout=170):
     for n in range(tries):
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, data=data, headers={"User-Agent": "silver-river"}), timeout=timeout) as r: return r.read()
+            with urllib.request.urlopen(urllib.request.Request(url, data=data, headers={"User-Agent": "Mozilla/5.0 (compatible; python-urllib)"}), timeout=timeout) as r: return r.read()
         except Exception as e:
             if n == tries - 1: raise
             time.sleep(min(60, 2 * 2 ** n))
