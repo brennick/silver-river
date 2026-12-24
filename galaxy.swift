@@ -17,7 +17,9 @@ func finish(_ cb: MTLCommandBuffer) { cb.commit(); cb.waitUntilCompleted(); if l
 func rows(_ f: String) -> [[Substring]] { guard let s = try? String(contentsOfFile: f, encoding: .utf8) else { die("missing \(f)") }; return s.split(separator: "\n").filter { !$0.hasPrefix("#") }.map { $0.split(separator: " ") } }
 func buffer<T>(_ v: [T]) -> MTLBuffer { dev.makeBuffer(bytes: v, length: max(16, v.count * MemoryLayout<T>.stride), options: .storageModeShared)! }
 func texture(_ w: Int, _ h: Int, _ f: MTLPixelFormat, target: Bool = false) -> MTLTexture { let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: f, width: w, height: h, mipmapped: false); d.usage = target ? [.shaderRead, .renderTarget] : [.shaderRead]; d.storageMode = target ? .private : .shared; return dev.makeTexture(descriptor: d)! }
-func save(_ b: MTLBuffer, _ n: Int, _ f: String) { try? FileManager.default.createDirectory(atPath: "build", withIntermediateDirectories: true); let o = fopen(f, "wb")!; guard fwrite(b.contents(), 1, n, o) == n else { die("can't write \(f)") }; fclose(o); print(String(format: "wrote \(f) (%d MB) after %.0f s", n / 1_000_000, Date().timeIntervalSince(start))) }
+func save(_ b: MTLBuffer, _ n: Int, _ f: String) { let o = fopen(f, "wb")!; guard fwrite(b.contents(), 1, n, o) == n else { die("can't write \(f)") }; fclose(o); print(String(format: "wrote \(f) (%d MB) after %.0f s", n / 1_000_000, Date().timeIntervalSince(start))) }
+
+try? FileManager.default.createDirectory(atPath: "build", withIntermediateDirectories: true)
 
 // ---- the smooth light, in front of the nearest dust and behind it
 var number: [String: Float] = [:]; let lightRows = rows("measured/light.txt"); for r in lightRows { number[String(r[0])] = Float(r[1])! }
